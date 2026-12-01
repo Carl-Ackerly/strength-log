@@ -10,6 +10,11 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     strategy:
       fail-fast: false
       matrix:
@@ -25,7 +30,6 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node scripts/browser-check.mjs
         env:
           BROWSER: ${{ matrix.browser }}
