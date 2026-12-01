@@ -1,7 +1,7 @@
 name: Validate Training Journal
 on:
   push:
-    branches: [main, training-journal-update]
+    branches: [main, training-journal-update, training-journal-1-1]
   pull_request:
 
 permissions:

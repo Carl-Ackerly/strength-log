@@ -8,7 +8,7 @@ const legacy = () => ({ version: 1, days: { '2026-11-18': { type: 'Push', comple
 test('v1 migration preserves every set, legacy third sets and stable exercise identity', () => {
   const old = legacy(), snapshot = JSON.stringify(old), next = migrate(old);
   assert.equal(JSON.stringify(old), snapshot);
-  assert.equal(next.version, 2);
+  assert.equal(next.version, 3);
   assert.equal(next.days['2026-11-18'].sets['Pec deck:2'].weight, '75');
   assert.equal(next.days['2026-11-18'].exercises.find(e => e.id === 'Pec deck').sets, 3);
   assert.equal(next.templates.Push.find(e => e.id === 'Pec deck').sets, 2);
@@ -82,7 +82,7 @@ test('storage key remains unchanged and unreadable data is never overwritten dur
   globalThis.localStorage = { getItem: () => raw, setItem: () => assert.fail('load must never overwrite storage') };
   assert.throws(loadData);
   globalThis.localStorage = { getItem: () => JSON.stringify(legacy()) };
-  assert.equal(loadData().version, 2);
+  assert.equal(loadData().version, 3);
   delete globalThis.localStorage;
 });
 test('new routines match requested starting sets', () => {

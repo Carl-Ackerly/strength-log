@@ -1,6 +1,6 @@
 {
   "name": "strength-log",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -20,4 +20,3 @@
     "node": ">=24"
   }
 }
-

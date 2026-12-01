@@ -128,4 +128,22 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 10px; }
 @media (max-width: 360px) { .app { padding-inline: 12px; } .panel { padding: 15px; } .difficulty { gap: 1px; } .difficulty button { padding-inline: 5px; } .difficulty > small { display: none; } .calendar-grid { gap: 1px; } }
 @media (prefers-reduced-motion: no-preference) { button { transition: border-color .15s, background-color .15s; } }
 
-
+/* Focused set logging retains the OLED palette and existing navigation. */
+.compact-heading { margin-bottom: 16px; }
+.compact-heading h1 { font-size: clamp(1.6rem, 6vw, 2.1rem); }
+.compact-heading p:last-child { margin-top: 6px; }
+.active-set { padding: 18px; }
+.active-set .field { margin-top: 10px; }
+.save-status { color: var(--accent); font-size: .8rem; white-space: nowrap; }
+.comparison-date { margin-top: 0; font-size: .8rem; }
+.set-navigation { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.duration-input { grid-template-columns: minmax(0, 1fr); }
+.upcoming-exercise { margin-top: 20px; }
+.upcoming-exercise .eyebrow { margin-bottom: 5px; }
+.schedule-choices { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); }
+.muscle-exercise { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--edge); }
+.muscle-exercise .row { align-items: start; }
+.muscle-exercise .link-text { flex-shrink: 0; }
+.muscle-exercise > small { display: block; margin-top: 5px; }
+.muscle-exercise p { margin-top: 6px; font-size: .875rem; }
+@media (max-width: 360px) { .set-navigation button, .exercise-controls button { padding-inline: 8px; font-size: .875rem; } }

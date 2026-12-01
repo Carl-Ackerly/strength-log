@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  routines, focus, dateKey, fromKey, formatDate, blank, storageKey, setKey,
+  APP_VERSION, routines, focus, dateKey, fromKey, formatDate, blank, storageKey, setKey,
   isLogged, countSets, doneSets, totalSets, volume, performance, previousWorkout,
-  resistanceTypes, difficulties, migrate, loadData, validateBackup, weekDates,
+  resistanceTypes, difficulties, migrate, loadData, validateBackup, weekDates, updateSet, addSessionSet, isComplete,
 } from './data.js';
 import './style.css';
+import ExerciseScreen from './ExerciseScreen.jsx';
+import Progress from './Progress.jsx';
+import { writeStoredData } from './storage.js';
 
 const uid = () => crypto.randomUUID();
 const niceNumber = n => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
@@ -16,7 +19,7 @@ function download(text, filename, type = 'application/json') {
 }
 const readRoute = () => {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  return { page: parts[0] || 'home', date: parts[1], index: Number(parts[2] || 0) };
+  return { page: parts[0] || 'home', date: parts[1], index: Number(parts[2] || 0), setIndex: Number(parts[3] || 0) };
 };
 const go = path => { location.hash = '/' + path; window.scrollTo({ top: 0 }); };
 const dayLabel = day => day?.type === 'Rest' ? 'Rest day' : day ? day.type + ' Day' : 'No workout planned';
@@ -53,11 +56,7 @@ function App() {
     if (blockedRef.current && !restoring) { setNotice('Restore a backup before editing; unreadable saved data is protected.'); return false; }
     const next = typeof update === 'function' ? update(current.current) : update;
     try {
-      const old = localStorage.getItem(storageKey);
-      if (!restoring && old && JSON.parse(old).version === 1 && !localStorage.getItem(storageKey + ':before-v2')) {
-        localStorage.setItem(storageKey + ':before-v2', old);
-      }
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      writeStoredData(localStorage, next, { restoring });
     } catch {
       // Keep the in-memory draft available for export if device storage is full.
       current.current = next; setData(next);
@@ -76,23 +75,19 @@ function App() {
     return changeDay(date, () => ({ type, completed: false, sets: {}, exercises: type === 'Rest' ? [] : structuredClone(current.current.templates[type]) }));
   }
   function saveSet(date, exercise, index, patch) {
-    changeDay(date, day => {
-      if (!day || day.completed) return day;
-      const key = setKey(exercise.id, index);
-      const old = day.sets[key] || { weight: '', reps: '', done: false, resistance: current.current.preferences[exercise.id] || 'weight' };
-      const next = { ...old, ...patch };
-      if (!isLogged(next) || (['weight', 'level'].includes(next.resistance) && next.weight === '')) next.done = false;
-      return { ...day, sets: { ...day.sets, [key]: next } };
-    });
+    return persist(d => updateSet(d, date, exercise.id, index, patch));
+  }
+  function addSet(date, exerciseId) {
+    return persist(d => addSessionSet(d, date, exerciseId));
   }
   function setResistance(date, exercise, type) {
     const day = current.current.days[date];
     const es = Object.keys(day.sets).filter(k => k.startsWith(exercise.id + ':'));
-    if (es.some(k => day.sets[k].weight || day.sets[k].reps) &&
-        !window.confirm('Change resistance type for this exercise in this workout? Resistance values will be cleared; reps and difficulty will stay. Previous workouts will keep their original units.')) return;
+    if (es.some(k => day.sets[k].weight || day.sets[k].reps || day.sets[k].duration) &&
+        !window.confirm('Change resistance type for this exercise in this workout? Resistance and duration values will be cleared. Reps stay only when both types use repetitions. Difficulty stays. Previous workouts will keep their original units.')) return;
     persist(d => {
       const sets = { ...d.days[date].sets };
-      for (const k of es) sets[k] = { ...sets[k], weight: '', done: false, resistance: type };
+      for (const k of es) sets[k] = { ...sets[k], weight: '', duration: '', reps: type === 'duration' || sets[k].resistance === 'duration' ? '' : sets[k].reps, done: false, resistance: type };
       return { ...d, preferences: { ...d.preferences, [exercise.id]: type }, days: { ...d.days, [date]: { ...d.days[date], sets } } };
     });
   }
@@ -131,7 +126,7 @@ function App() {
         <div className="row"><p className="eyebrow">Today's session</p>{data.days[today] && <Status day={data.days[today]} />}</div>
         <h2>{dayLabel(data.days[today])}</h2><p>{focus[data.days[today]?.type] || (data.days[today]?.type === 'Rest' ? 'Recover today. Build again tomorrow.' : 'Give your next session a place in the week.')}</p>
         {data.days[today] && data.days[today].type !== 'Rest' ? <>
-          <p className="meta">{data.days[today].exercises.length} exercises · {doneSets(data.days[today])}/{totalSets(data.days[today])} sets complete</p>
+          <p className="meta">{data.days[today].exercises.length} exercises · {doneSets(data.days[today])}/{totalSets(data.days[today])} sets saved</p>
           <button className="primary wide" onClick={() => go('workout/' + today)}>{data.days[today].completed ? 'View workout' : countSets(data.days[today]) ? 'Resume workout' : 'Open workout'}</button>
         </> : <button className="primary wide" onClick={() => { setCalendarDate(today); go('calendar'); }}>Open weekly schedule</button>}
       </section>
@@ -151,13 +146,13 @@ function App() {
     </>}
     {route.page === 'workouts' && <>
       <PageHeading eyebrow="Your routines" title="Workouts" text="Train in any order. Make each session yours." />
-      {Object.entries(data.templates).map(([type, exercises]) => <section className="panel" key={type}><div className="row"><div><h2>{type} Day</h2><p>{focus[type]}</p></div><span className="routine-icon" aria-hidden="true">{type === 'Push' ? 'P' : type === 'Pull' ? 'P' : 'L'}</span></div><p className="meta">{exercises.length} exercises · {exercises.reduce((n, e) => n + e.sets, 0)} sets</p><div className="actions"><button className="primary" onClick={() => { if (assign(today, type)) go('workout/' + today); }}>Open for today</button><button onClick={() => setEditing(type)}>Customize</button></div></section>)}
+      {Object.entries(data.templates).map(([type, exercises]) => <section className="panel" key={type}><div className="row"><div><h2>{type} Day</h2><p>{focus[type]}</p></div><span className="routine-icon" aria-hidden="true">{type.slice(0, 1)}</span></div><p className="meta">{exercises.length} exercises · {exercises.reduce((n, e) => n + e.sets, 0)} sets</p><div className="actions"><button className="primary" onClick={() => { if (assign(today, type)) go('workout/' + today); }}>Open for today</button><button onClick={() => setEditing(type)}>Customize</button></div></section>)}
     </>}
     {route.page === 'calendar' && <>
       <PageHeading eyebrow="Plan & recover" title="Calendar" text="Each date has its own plan. Change any week." />
       <Calendar selected={calendarDate} select={setCalendarDate} days={data.days} today={today} />
       <section className="panel"><p className="eyebrow">{formatDate(calendarDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p><div className="row"><h2>{dayLabel(data.days[calendarDate])}</h2>{data.days[calendarDate] && <Status day={data.days[calendarDate]} />}</div>
-        <div className="schedule-choices">{['Push', 'Pull', 'Legs', 'Rest'].map(type => <button key={type} aria-pressed={data.days[calendarDate]?.type === type} onClick={() => assign(calendarDate, type)}>{type}</button>)}</div>
+        <div className="schedule-choices">{[...Object.keys(data.templates), 'Rest'].map(type => <button key={type} aria-pressed={data.days[calendarDate]?.type === type} onClick={() => assign(calendarDate, type)}>{type}</button>)}</div>
         {data.days[calendarDate]?.type !== 'Rest' && data.days[calendarDate] && <button className="primary wide" onClick={() => go('workout/' + calendarDate)}>Open workout</button>}
         {data.days[calendarDate] && <button className="text-button" onClick={() => {
           if ((Object.keys(data.days[calendarDate].sets).length || data.days[calendarDate].completed) && !window.confirm('Remove this day and its logged sets?')) return;
@@ -171,24 +166,24 @@ function App() {
     {['workout', 'exercise'].includes(route.page) && (!session || session.type === 'Rest' ? <section className="panel"><h1>{dayLabel(session)}</h1><button onClick={() => { setCalendarDate(selected); go('calendar'); }}>Open schedule</button></section> : route.page === 'workout' ? <>
       <button className="text-button back" onClick={() => go('home')}>Back to Home</button>
       <PageHeading eyebrow={formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })} title={session.type + ' Day'} text={focus[session.type]} />
-      <section className="panel"><div className="row"><span>{doneSets(session)} / {totalSets(session)} sets complete</span><Status day={session} /></div><progress aria-label="Workout sets complete" value={doneSets(session)} max={totalSets(session)} /></section>
+      <section className="panel"><div className="row"><span>{doneSets(session)} / {totalSets(session)} sets saved</span><Status day={session} /></div><progress aria-label="Workout sets saved" value={doneSets(session)} max={totalSets(session)} /></section>
       <section className="panel exercise-list"><h2>Exercises</h2><p className="meta">Equipment busy? Pick any exercise.</p>{session.exercises.map((e, i) => {
-        const done = Array.from({ length: e.sets }, (_, n) => session.sets[setKey(e.id, n)]).filter(s => s?.done).length;
-        return <button className="list-item" key={e.id} onClick={() => go('exercise/' + selected + '/' + i)}><span className={'exercise-number ' + (done === e.sets ? 'finished' : '')}>{done === e.sets ? '✓' : String(i + 1).padStart(2, '0')}</span><span className="grow"><strong>{e.name}</strong><small>{e.sets} × {e.reps} reps</small></span><span className="meta">{done}/{e.sets}</span></button>;
+        const done = Array.from({ length: e.sets }, (_, n) => session.sets[setKey(e.id, n)]).filter(isComplete).length;
+        return <button className="list-item" key={e.id} onClick={() => go('exercise/' + selected + '/' + i)}><span className={'exercise-number ' + (done === e.sets ? 'finished' : '')}>{done === e.sets ? '✓' : String(i + 1).padStart(2, '0')}</span><span className="grow"><strong>{e.name}</strong><small>{e.sets} × {e.reps}{e.resistance === 'duration' ? ' sec' : e.reps.includes('per side') ? '' : ' reps'}</small></span><span className="meta">{done}/{e.sets}</span></button>;
       })}</section>
       <section className="panel"><button className="primary wide" disabled={!session.completed && !countSets(session)} onClick={() => {
-        if (!session.completed && doneSets(session) < totalSets(session) && !window.confirm('Finish this workout with some sets unchecked? Only entered sets will be included in the completed workout.')) return;
+        if (!session.completed && doneSets(session) < totalSets(session) && !window.confirm('Finish this workout with some sets still empty? Your entered sets will be kept.')) return;
         changeDay(selected, d => ({ ...d, completed: !d.completed }));
       }}>{session.completed ? 'Reopen workout to edit' : 'Finish workout'}</button><p className="meta">{session.completed ? 'Completed workouts are protected from accidental edits.' : 'Sets save as you type. Finish when your session is done.'}</p>
       {!session.completed && !Object.keys(session.sets).length && <button className="text-button" onClick={() => changeDay(selected, d => ({ ...d, exercises: structuredClone(current.current.templates[d.type]) }))}>Use latest routine</button>}</section>
-    </> : <ExerciseScreen key={selected + ':' + route.index} data={data} date={selected} session={session} index={route.index} saveSet={saveSet} setResistance={setResistance} />)}
-    {route.page === 'progress' && <Progress data={data} history={history} completed={completed} progressId={progressId} setProgressId={setProgressId} />}
+    </> : <ExerciseScreen key={selected + ':' + route.index} data={data} date={selected} session={session} index={route.index} setIndex={route.setIndex} saveSet={saveSet} setResistance={setResistance} addSet={addSet} go={go} />)}
+    {route.page === 'progress' && <Progress data={data} history={history} completed={completed} progressId={progressId} setProgressId={setProgressId} go={go} />}
     {route.page === 'settings' && <>
-      <PageHeading eyebrow="Make it yours" title="Settings & backup" />
+      <PageHeading eyebrow="Make it yours" title="Settings & backup" text={'Training Journal ' + APP_VERSION} />
       <section className="panel"><label className="row"><span><strong>Set difficulty controls</strong><small>Show Easy, Moderate and Hard while logging.</small></span><input type="checkbox" checked={data.showDifficulty} onChange={e => persist(d => ({ ...d, showDifficulty: e.target.checked }))} /></label><p className="meta">Hiding controls keeps your saved ratings and comparisons.</p></section>
-      <section className="panel"><h2>Backup & restore</h2><p>Your schedule, workouts, routines and feedback stay on this device. Export regularly to keep a separate copy.</p><div className="actions"><button className="primary" onClick={exportBackup}>Export backup</button><label className="button restore">Restore backup<input aria-label="Restore backup file" type="file" accept=".json,application/json" onChange={restore} /></label></div><p className="meta">Accepts original Strength Log v1 and Training Journal v2 backups.</p>
+      <section className="panel"><h2>Backup & restore</h2><p>Your schedule, workouts, routines and feedback stay on this device. Export regularly to keep a separate copy.</p><div className="actions"><button className="primary" onClick={exportBackup}>Export backup</button><label className="button restore">Restore backup<input aria-label="Restore backup file" type="file" accept=".json,application/json" onChange={restore} /></label></div><p className="meta">Accepts original Strength Log v1 and Training Journal v2/v3 backups.</p>
         <button className="text-button" onClick={() => {
-          const raw = localStorage.getItem(storageKey + ':before-v2') || localStorage.getItem(storageKey + ':before-restore') || localStorage.getItem(storageKey);
+          const raw = localStorage.getItem(storageKey + ':before-v3') || localStorage.getItem(storageKey + ':before-v2') || localStorage.getItem(storageKey + ':before-restore') || localStorage.getItem(storageKey);
           if (raw) download(raw, 'strength-log-recovery-' + today + '.json');
           else setNotice('No saved recovery data is available yet.');
         }}>Download original / recovery data</button>{blocked && <p className="notice">Editing is paused until you restore a valid backup. Your original storage has not been overwritten.</p>}
@@ -222,63 +217,6 @@ function Calendar({ selected, select, days, today }) {
     })}</div>
     <div className="row"><small>• Planned · ✓ Completed · – Rest</small><button className="text-button" onClick={() => { select(today); setMonth(fromKey(today)); }}>Today</button></div>
   </section>;
-}
-function ExerciseScreen({ data, date, session, index, saveSet, setResistance }) {
-  const e = session.exercises[index];
-  if (!e) return <section className="panel"><h1>Exercise not found</h1><button onClick={() => go('workout/' + date)}>Back to Exercise List</button></section>;
-  const previous = previousWorkout(data, date, e.id);
-  const first = Object.entries(session.sets).find(([k]) => k.startsWith(e.id + ':'))?.[1];
-  const type = first?.resistance || data.preferences[e.id] || 'weight';
-  return <>
-    <button className="text-button back" onClick={() => go('workout/' + date)}>Back to Exercise List</button>
-    <PageHeading eyebrow={session.type + ' Day · Exercise ' + (index + 1) + ' of ' + session.exercises.length} title={e.name} text={e.sets + ' sets · Target ' + e.reps + ' reps'} />
-    <section className="panel"><label className="field">Resistance type<select aria-label="Resistance type" value={type} disabled={session.completed} onChange={event => setResistance(date, e, event.target.value)}>{Object.entries(resistanceTypes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><p className="meta">{type === 'level' ? 'Machine levels are not pounds and never count toward weight volume.' : type === 'weight' ? 'Enter the resistance shown by your machine in pounds.' : 'Track repetitions without weight volume.'}</p></section>
-    {previous ? <p className="comparison-heading">Previous completed session · {formatDate(previous[0])}</p> : <p className="comparison-heading">Your first completed comparison starts here.</p>}
-    {Array.from({ length: e.sets }, (_, i) => {
-      const s = session.sets[setKey(e.id, i)] || { weight: '', reps: '', done: false, resistance: type };
-      const prev = previous?.[1].sets[setKey(e.id, i)];
-      const valid = isLogged(s) && (!['weight', 'level'].includes(type) || s.weight !== '') && Number(s.reps) <= 1e8;
-      return <section className={'panel set-card ' + (s.done ? 'set-done' : '')} key={i}>
-        <div className="row"><h2>Set {i + 1}</h2><label className="check-label"><input type="checkbox" aria-label={'Complete set ' + (i + 1)} checked={s.done} disabled={session.completed || !valid} onChange={event => saveSet(date, e, i, { done: event.target.checked })} /><span>Done</span></label></div>
-        <p className="previous">Last: {performance(prev)}</p>
-        <div className="set-inputs">{['weight', 'level'].includes(type) ? <label className="field">{type === 'level' ? 'Machine level' : 'Resistance (lb)'}<input aria-label={'Set ' + (i + 1) + ' ' + (type === 'level' ? 'level' : 'weight')} inputMode={type === 'level' ? 'numeric' : 'decimal'} value={s.weight} placeholder="—" disabled={session.completed} onChange={event => {
-          const value = event.target.value.replace(',', '.');
-          if ((value === '' || (type === 'level' ? /^[1-9]\d*$/ : /^\d+(?:\.\d*)?$/).test(value)) && Number(value) <= 1e8) saveSet(date, e, i, { weight: value });
-        }} /></label> : <div className="resistance-label">{resistanceTypes[type]}</div>}
-        <label className="field">Repetitions<input aria-label={'Set ' + (i + 1) + ' reps'} inputMode="numeric" value={s.reps} placeholder="—" disabled={session.completed} onChange={event => {
-          const value = event.target.value; if ((value === '' || /^[1-9]\d*$/.test(value)) && Number(value) <= 1e8) saveSet(date, e, i, { reps: value });
-        }} /></label></div>
-        {data.showDifficulty && <div className="difficulty" role="group" aria-label={'Set ' + (i + 1) + ' difficulty'}><small>Effort</small>{Object.entries(difficulties).map(([value, [icon, label]]) => <button key={value} className={value} aria-label={'Set ' + (i + 1) + ' ' + label} aria-pressed={s.difficulty === value} disabled={session.completed} onClick={() => saveSet(date, e, i, { difficulty: s.difficulty === value ? null : value })}><span aria-hidden="true">{icon}</span><span>{label}</span></button>)}</div>}
-      </section>;
-    })}
-    <p className="meta">Saved as you type · {session.completed ? 'Reopen the workout to edit.' : 'Tap a selected effort to clear it.'}</p>
-    <div className="exercise-controls"><button onClick={() => go('workout/' + date)}>Back to Exercise List</button><button className="primary" onClick={() => go(index < session.exercises.length - 1 ? 'exercise/' + date + '/' + (index + 1) : 'workout/' + date)}>{index < session.exercises.length - 1 ? 'Next Exercise' : 'Review workout'}</button></div>
-  </>;
-}
-function Progress({ data, history, completed, progressId, setProgressId }) {
-  const exercises = new Map();
-  for (const [, d] of history) for (const e of d.exercises) exercises.set(e.id, e.name);
-  const id = exercises.has(progressId) ? progressId : exercises.keys().next().value;
-  const [resistance, setType] = useState('weight');
-  const points = completed.slice().reverse().flatMap(([date, day]) => {
-    const sets = Object.entries(day.sets).filter(([k, s]) => k.startsWith(id + ':') && isLogged(s) && s.resistance === resistance).map(([, s]) => s);
-    if (!sets.length) return [];
-    const best = sets.slice().sort((a, b) => (Number(b.weight) - Number(a.weight)) || Number(b.reps) - Number(a.reps))[0];
-    return [{ date, best }];
-  });
-  const records = points.slice().sort((a, b) => Number(b.best.weight) - Number(a.best.weight) || Number(b.best.reps) - Number(a.best.reps));
-  return <>
-    <PageHeading eyebrow="Built by consistency" title="Progress" text="Your logged training. No estimated numbers." />
-    <div className="stats-grid"><div className="panel stat"><strong>{completed.length}</strong><span>Completed workouts</span></div><div className="panel stat"><strong>{niceNumber(completed.reduce((n, [, d]) => n + volume(d), 0))}<small> lb</small></strong><span>Weight × reps volume</span></div></div>
-    <section className="panel"><h2>Strength progression</h2>{exercises.size ? <>
-      <label className="field">Exercise<select aria-label="Exercise" value={id} onChange={e => setProgressId(e.target.value)}>{[...exercises].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-      <label className="field">Resistance type<select aria-label="Resistance type" value={resistance} onChange={e => setType(e.target.value)}>{Object.entries(resistanceTypes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-      {records.length ? <div className="record"><p className="eyebrow">Personal record · best recorded set</p><strong>{performance(records[0].best)}</strong><small>{formatDate(records[0].date, { month: 'short', day: 'numeric', year: 'numeric' })}</small></div> : <p className="empty">No completed sets for this exercise and resistance type yet.</p>}
-      <p className="meta">{resistance === 'level' ? 'Levels compare this exercise only, on the same machine. They are excluded from weight volume.' : 'Best set per completed session, ranked by resistance then repetitions. Bodyweight and reps-only records rank by repetitions.'}</p>
-      {points.slice(-12).map(({ date, best }) => <div className="progress-point" key={date}><small>{formatDate(date)}</small><strong>{performance(best)}</strong><div className="bar-track"><span style={{ width: Math.max(2, 100 * Number(['weight', 'level'].includes(resistance) ? best.weight || 0 : best.reps) / Math.max(1, ...points.map(p => Number(['weight', 'level'].includes(resistance) ? p.best.weight || 0 : p.best.reps)))) + '%' }} /></div></div>)}
-    </> : <p className="empty">Log your first workout to start tracking progression.</p>}</section>
-    <section className="panel"><h2>Workout history</h2>{history.filter(([, d]) => d.type !== 'Rest' && (d.completed || countSets(d))).map(([date, day]) => <button className="list-item" key={date} onClick={() => go('workout/' + date)}><span><strong>{day.type} Day</strong><small>{formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' })} · {countSets(day)} sets</small><small>{niceNumber(volume(day))} lb volume</small></span><Status day={day} /></button>)}{!history.some(([, d]) => d.completed || countSets(d)) && <p className="empty">No workouts logged yet.</p>}<p className="meta">Volume = pounds × reps. Completed workouts include all entered sets; in-progress workouts include checked sets. Machine levels, bodyweight and reps-only sets are excluded.</p></section>
-  </>;
 }
 function Notebook({ data, persist, context, close, notice }) {
   const draft = data.noteDraft;
@@ -314,5 +252,3 @@ createRoot(document.getElementById('root')).render(<App />);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(error => console.error('Offline setup failed:', error));
 }
-
-
