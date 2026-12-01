@@ -33,7 +33,7 @@ export default function ExerciseScreen({ data, date, session, index, setIndex = 
       <p className="meta">{type === 'level' ? 'Levels stay separate from pounds and weight volume.' : type === 'duration' ? 'Enter seconds held. No timer is needed.' : 'Resistance and reps save as you type.'}{!session.completed && ' Extra sets apply to this session only.'}</p>
     </section>
     <div className="exercise-controls"><button disabled={index === 0} onClick={() => go('exercise/' + date + '/' + (index - 1))}>Previous Exercise</button><button className="primary" onClick={() => go(upcoming ? 'exercise/' + date + '/' + (index + 1) : 'workout/' + date)}>{upcoming ? 'Next Exercise' : 'Review workout'}</button></div>
-    <section className="panel upcoming-exercise"><p className="eyebrow">{upcoming ? 'Up next' : 'Last exercise'}</p><h2>{upcoming?.name || 'Review your workout'}</h2><p className="meta">{upcoming ? upcoming.sets + ' sets · ' + upcoming.reps + ((upcoming.resistance || data.preferences[upcoming.id]) === 'duration' ? ' seconds' : ' reps') : 'Head back to the exercise list to finish your session.'}</p></section>
+    <section className="panel upcoming-exercise"><p className="eyebrow">{upcoming ? 'Up next' : 'Last exercise'}</p><h2>{upcoming?.name || 'Review your workout'}</h2><p className="meta">{upcoming ? upcoming.sets + ' sets · ' + upcoming.reps + (exerciseResistance(data, upcoming, session) === 'duration' ? ' seconds' : upcoming.reps.includes('per side') ? '' : ' reps') : 'Head back to the exercise list to finish your session.'}</p></section>
     {session.completed && <p className="meta">Reopen this workout from the exercise list to edit its saved sets.</p>}
   </>;
 }

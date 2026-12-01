@@ -121,7 +121,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await schedule(offsetDate(2), 'Bodyweight');
   const bodyDate = dateKey(offsetDate(2));
-  await page.getByRole('button', { name: /^Push-ups/ }).click(); await heading('Push-ups');
+  await page.getByRole('button', { name: /Push-ups/ }).click(); await heading('Push-ups');
   assert.equal(await page.getByLabel('Resistance type', { exact: true }).inputValue(), 'bodyweight');
   await page.getByLabel('Set 1 reps', { exact: true }).fill('15');
   await page.goto(base + '#/exercise/' + bodyDate + '/5'); await heading('Plank');

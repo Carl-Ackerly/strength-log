@@ -37,5 +37,7 @@ jobs:
           path: dist
       - uses: actions/deploy-pages@v4
         id: deployment
-
-
+      - name: Verify live application version
+        run: node scripts/verify-live.mjs
+        env:
+          LIVE_URL: ${{ steps.deployment.outputs.page_url }}
