@@ -113,7 +113,7 @@ function App() {
   const session = data.days[selected];
   const context = route.page === 'exercise' ? dayLabel(session) + ' / ' + (session?.exercises[route.index]?.name || 'Exercise') + ' / ' + selected : route.page + (route.date ? ' / ' + selected : '');
   const exportBackup = () => download(JSON.stringify(current.current, null, 2), 'training-journal-' + today + '.json');
-  return <div className="app">
+  return <div className={'app' + (route.page === 'exercise' ? ' focus-logging' : '')}>
     <header className="app-header">
       <button className="brand" onClick={() => go('home')} aria-label="Training Journal home"><span className="brand-icon" aria-hidden="true">TJ</span><span>TRAINING<span className="brand-sub">JOURNAL</span></span></button>
       <button className="icon-button" aria-label="Settings and backup" onClick={() => go('settings')}>⚙</button>

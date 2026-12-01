@@ -147,3 +147,23 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 10px; }
 .muscle-exercise > small { display: block; margin-top: 5px; }
 .muscle-exercise p { margin-top: 6px; font-size: .875rem; }
 @media (max-width: 360px) { .set-navigation button, .exercise-controls button { padding-inline: 8px; font-size: .875rem; } }
+
+.focus-logging .app-header { margin-bottom: 12px; }
+.focus-logging .brand-icon { height: 36px; width: 36px; }
+.focus-logging .icon-button { min-height: 40px; height: 40px; }
+.focus-logging .back { min-height: 38px; margin-bottom: 6px; padding-block: 5px; }
+.focus-logging .compact-heading { margin-bottom: 12px; margin-top: 0; }
+.focus-logging .compact-heading .eyebrow { font-size: .75rem; margin-bottom: 4px; }
+.focus-logging .compact-heading p:last-child { font-size: .875rem; margin-top: 4px; }
+.focus-logging .active-set { padding: 14px; margin-bottom: 12px; }
+.focus-logging .active-set .field { margin-top: 8px; }
+.focus-logging .active-set .set-inputs input { min-height: 48px; padding: 8px 12px; }
+.focus-logging .active-set .difficulty { margin-top: 10px; }
+.focus-logging .active-set .set-navigation { margin-top: 12px; }
+.focus-logging .active-set > .wide { margin-top: 8px; min-height: 40px; padding-block: 6px; }
+.focus-logging .active-set > .meta { margin-top: 6px; font-size: .8rem; }
+.focus-logging .upcoming-exercise { margin-top: 12px; padding: 14px; }
+.focus-logging .upcoming-exercise .eyebrow { font-size: .75rem; margin-bottom: 3px; }
+.focus-logging .upcoming-exercise h2 { font-size: 1rem; }
+.focus-logging .exercise-controls { margin-top: 10px; }
+.schedule-choices { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }

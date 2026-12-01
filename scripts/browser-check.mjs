@@ -38,6 +38,9 @@ try {
   assert.equal(await page.locator('.active-set').count(), 1);
   assert.equal(await page.locator('input[type=checkbox]').count(), 0, 'no separate Done checkbox');
   assert.equal(await page.getByLabel('Set 2 reps', { exact: true }).count(), 0, 'only active set inputs are rendered');
+  const setButton = await button('Next Set').boundingBox();
+  const bottomNav = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
+  assert.ok(setButton.y + setButton.height <= bottomNav.y, 'set navigation is visible above the iPhone bottom navigation');
   await page.getByLabel('Resistance type', { exact: true }).selectOption('level');
   await page.getByLabel('Set 1 level', { exact: true }).fill('7');
   await page.getByLabel('Set 1 reps', { exact: true }).fill('12');
